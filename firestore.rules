@@ -1,0 +1,20 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{db}/documents {
+    function signedIn() { return request.auth != null; }
+    function admin() { return signedIn() && request.auth.token.admin == true; }
+    match /users/{uid} { allow read: if signedIn(); allow write: if signedIn() && request.auth.uid == uid; }
+    match /tournaments/{tid} {
+      allow read: if signedIn();
+      allow write: if admin();
+      // Clients cannot register directly: a Cloud Function must check slots, fee and time.
+      match /registrations/{uid} { allow read: if admin() || (signedIn() && request.auth.uid == uid); allow write: if admin(); }
+      match /private/room {
+        allow read: if admin() || (signedIn() && exists(/databases/$(db)/documents/tournaments/$(tid)/registrations/$(request.auth.uid)));
+        allow write: if admin();
+      }
+    }
+    match /results/{id} { allow read: if signedIn(); allow write: if admin(); }
+    match /notices/{id} { allow read: if signedIn(); allow write: if admin(); }
+  }
+}
